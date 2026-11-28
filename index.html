@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dibujo">
+<title>Dibujo</title>
+<style>
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #fff; overscroll-behavior: none; }
+  #app { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: row; }
+  #paleta {
+    width: 110px; flex-shrink: 0; display: flex; flex-direction: column;
+    justify-content: space-evenly; align-items: center;
+    padding: max(12px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    background: #f2f2f2; border-right: 2px solid #ddd; z-index: 2;
+  }
+  .color {
+    width: 70px; height: 70px; border-radius: 50%; border: 5px solid #fff;
+    box-shadow: 0 0 0 2px #bbb; touch-action: manipulation;
+  }
+  .color.activo { box-shadow: 0 0 0 6px #333; transform: scale(1.1); }
+  #zona { flex: 1; position: relative; overflow: hidden; background: #fff; touch-action: none; }
+  #lienzo { position: absolute; display: block; background: #fff; touch-action: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="paleta"></div>
+  <div id="zona"><canvas id="lienzo"></canvas></div>
+</div>
+
+<script>
+(function () {
+  var colores = ['#000000','#e53935','#fb8c00','#fdd835','#43a047','#1e88e5','#8e24aa','#ec407a','#6d4c41'];
+  var grosor = 14;
+  var colorActual = colores[1];
+
+  var paleta = document.getElementById('paleta');
+  var zona = document.getElementById('zona');
+  var canvas = document.getElementById('lienzo');
+  var ctx = canvas.getContext('2d');
+
+  // Lienzo cuadrado, mayor que la pantalla, para cubrir ambas orientaciones
+  var dpr = window.devicePixelRatio || 1;
+  var lado = Math.max(screen.width, screen.height, window.innerWidth, window.innerHeight);
+  var L = Math.ceil(lado * 1.1);
+  canvas.width = L * dpr; canvas.height = L * dpr;
+  canvas.style.width = L + 'px'; canvas.style.height = L + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, L, L);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+
+  function centrar() {
+    var zw = zona.clientWidth, zh = zona.clientHeight;
+    canvas.style.left = ((zw - L) / 2) + 'px';
+    canvas.style.top = ((zh - L) / 2) + 'px';
+  }
+  window.addEventListener('resize', centrar);
+  window.addEventListener('orientationchange', function () { setTimeout(centrar, 200); });
+  centrar();
+
+  colores.forEach(function (c) {
+    var b = document.createElement('div');
+    b.className = 'color' + (c === colorActual ? ' activo' : '');
+    b.style.background = c;
+    b.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      colorActual = c;
+      document.querySelectorAll('.color').forEach(function (x) { x.classList.remove('activo'); });
+      b.classList.add('activo');
+    });
+    paleta.appendChild(b);
+  });
+
+  var dibujando = {};
+  function pos(e) {
+    var r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  zona.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    zona.setPointerCapture(e.pointerId);
+    var p = pos(e);
+    dibujando[e.pointerId] = p;
+    ctx.fillStyle = colorActual;
+    ctx.beginPath(); ctx.arc(p.x, p.y, grosor / 2, 0, Math.PI * 2); ctx.fill();
+  });
+  zona.addEventListener('pointermove', function (e) {
+    var ant = dibujando[e.pointerId];
+    if (!ant) return;
+    e.preventDefault();
+    var eventos = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    if (!eventos.length) eventos = [e];
+    ctx.strokeStyle = colorActual; ctx.lineWidth = grosor;
+    eventos.forEach(function (ev) {
+      var p = pos(ev);
+      ctx.beginPath(); ctx.moveTo(ant.x, ant.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      ant = p;
+    });
+    dibujando[e.pointerId] = ant;
+  });
+  function fin(e) { delete dibujando[e.pointerId]; }
+  zona.addEventListener('pointerup', fin);
+  zona.addEventListener('pointercancel', fin);
+
+  // evitar zoom y gestos del navegador
+  ['gesturestart','gesturechange','gestureend'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) { e.preventDefault(); });
+  });
+  document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+})();
+</script>
+</body>
+</html>
